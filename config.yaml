@@ -1,0 +1,41 @@
+seed: 42
+
+paths:
+  ai4i_csv: "data/ai4i2020/ai4i2020.csv"
+  nasa_igbt_root: "data/nasa_igbt/extracted/IGBTAgingData_04022009/Data"
+  aging_log_xls: "data/nasa_igbt/extracted/IGBTAgingData_04022009/Data/Thermal Overstress Aging with Square Signal at gate and SMU data/Device Aging log.xls"
+  npc_csv: "data/npc_inverter/final_dataset.csv"
+  results_dir: "results"
+
+task1:
+  n_splits: 5
+  missing_rate: 0.03
+  missing_cols:
+    - "Tool wear [min]"
+    - "Torque [Nm]"
+    - "Process temperature [K]"
+  fault_priority:
+    - "HDF"
+    - "OSF"
+    - "PWF"
+    - "TWF"
+    - "RNF"
+  fault_labels:
+    0: "Normal"
+    1: "HDF"
+    2: "OSF"
+    3: "PWF"
+    4: "TWF"
+    5: "RNF"
+  drop_cols:
+    - "UDI"
+    - "Product ID"
+  baseline_tool_wear_threshold: 200.0
+  missed_fault_cost_ratio: 5.0
+
+task2:
+  expected_points_per_csv: 200
+  vth_current_a: 0.00025
+  vth_valid_range: [3.0, 6.5]
+  p_value_threshold: 0.05
+  cohens_d_threshold: 0.8

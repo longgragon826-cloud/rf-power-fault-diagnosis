@@ -1,0 +1,75 @@
+"""End-to-end runner & deliverable verification helper for power-fault-diagnosis."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import yaml
+
+from src.data.load_ai4i import resolve_project_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify results/metrics.json and summarize deliverables.")
+    parser.add_argument("--config", type=str, default="config.yaml")
+    args = parser.parse_args()
+
+    project_root = Path(__file__).resolve().parents[1]
+    with open(resolve_project_path(args.config, project_root), "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+
+    results_dir = resolve_project_path(cfg["paths"]["results_dir"], project_root)
+    metrics_path = results_dir / "metrics.json"
+    if not metrics_path.exists():
+        raise FileNotFoundError(f"Missing {metrics_path}. Run train_tabular and analyze_degradation first.")
+
+    with open(metrics_path, "r", encoding="utf-8") as f:
+        m = json.load(f)
+
+    expected_files = [
+        "metrics.json",
+        "cv_compare.csv",
+        "imputation_compare.csv",
+        "threshold_analysis.csv",
+        "shap_stability.csv",
+        "pr_curve.png",
+        "shap_summary.png",
+        "device_features.csv",
+        "degradation_test.csv",
+        "vth_boxplot.png",
+        "leakage_compare.png",
+        "curves_overlay.png",
+    ]
+    missing = [fn for fn in expected_files if not (results_dir / fn).exists()]
+    print("=== Deliverable Verification ===")
+    print("Results dir:", results_dir)
+    print("Missing files:", missing if missing else "None (all 12 deliverables present)")
+
+    if "task1" in m:
+        t1 = m["task1"]
+        best = t1["best_binary_model"]
+        best_mc = t1["best_multiclass_model"]
+        sel = t1["threshold_analysis"]["selected"]
+        print(f"[Task 1] Best Binary: {best['model']} ({best['imbalance_strategy']}) "
+              f"PR-AUC={best['binary_pr_auc_mean']:.4f}+/-{best['binary_pr_auc_std']:.4f}, "
+              f"Lift={t1['pr_auc_lift_vs_baseline_a']:.2f}x")
+        print(f"[Task 1] Best Multiclass: {best_mc['model']} ({best_mc['imbalance_strategy']}) "
+              f"Macro-F1(6c)={best_mc['multiclass_macro_f1_mean']:.4f}+/-{best_mc['multiclass_macro_f1_std']:.4f}, "
+              f"Macro-F1(det5)={best_mc['multiclass_det5_macro_f1_mean']:.4f}+/-{best_mc['multiclass_det5_macro_f1_std']:.4f}")
+        print(f"[Task 1] Operating Point (5x cost): thr={sel['optimal_threshold']:.4f}, "
+              f"P={sel['exact_precision']:.4f}, R={sel['exact_recall']:.4f}")
+        print(f"[Task 1] SHAP top-5: {t1['shap_analysis']['global_top5']} "
+              f"(>=4 folds: {t1['shap_analysis']['top5_features_appearing_ge_4_folds']}/5)")
+
+    if "task2" in m:
+        t2 = m["task2"]
+        print(f"[Task 2] Devices={t2['load_summary']['n_devices']}, CSVs={t2['load_summary']['n_csvs_validated']}, "
+              f"Shape={t2['feature_table_shape']}, NaNs={t2['nan_count']}, Vth OOB={t2['vth_out_of_bounds_count']}")
+        print(f"[Task 2] Same-family MOSFET significant: {t2['same_family_mosfet_significant_count']} features")
+        print(f"[Task 2] All-new vs aged significant: {t2['all_new_vs_aged_significant_count']} features")
+
+
+if __name__ == "__main__":
+    main()

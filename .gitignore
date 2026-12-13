@@ -1,0 +1,20 @@
+# Public datasets at repo root (NTFS junction -> D:\AI_Workspace\datasets)
+/data/
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+envs/
+
+# Model training temporary artifacts
+catboost_info/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,9 @@
+﻿global_rank,feature,mean_abs_shap,top5_fold_appearances,in_global_top5
+1,Torque [Nm],2.065764904022217,5,True
+2,Tool wear [min],1.8687165975570679,5,True
+3,Rotational speed [rpm],1.5149900913238525,5,True
+4,Air temperature [K],1.079749345779419,5,True
+5,Process temperature [K],0.5156099200248718,5,True
+6,Type_L,0.08085796982049942,0,False
+7,Type_M,0.05702629312872887,0,False
+8,Type_H,0.04135788232088089,0,False
