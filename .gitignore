@@ -13,6 +13,9 @@ envs/
 # Model training temporary artifacts
 catboost_info/
 
+# Internal planning note
+docs/项目交接书_电源故障诊断.md
+
 # OS & editor files
 .DS_Store
 Thumbs.db

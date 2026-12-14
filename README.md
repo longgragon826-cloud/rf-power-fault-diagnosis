@@ -7,12 +7,10 @@
 ```text
 power-fault-diagnosis/
 ├── README.md
-├── REPORT.md                         # 完整中文实验报告（Tasks 1-5 数据、方法、结果、局限与 4 段简历话术）
+├── REPORT.md                         # 完整中文实验报告（Tasks 1-5 数据、方法、结果与局限分析）
 ├── requirements.txt
 ├── config.yaml                       # 全局路径、超参数与随机种子（seed=42）配置
 ├── data/                             # 指向 D:\AI_Workspace\datasets 的目录联接（已 .gitignore）
-├── docs/
-│   └── 项目交接书_电源故障诊断.md
 ├── src/
 │   ├── data/
 │   │   ├── load_ai4i.py              # Task 1: 清洗、故障码优先级裁决、3% MCAR 缺失注入
@@ -66,3 +64,7 @@ D:\AI_Workspace\envs\rf-diag\Scripts\python.exe -m src.report --config config.ya
 | **Task 3 (NPC 跨负载)** | 6 项物理无量纲特征 + 无监督 CORAL + 层级严重度 | 5 折 `GroupKFold` OOF Macro-F1 **`0.8186`**（Acc **`0.8280`**）；端到端有序 QWK **`0.8482`** / MAE **`0.2688`** |
 | **Task 4 (异常与不确定性)** | 零老化先验 5 检测器 + Platt + Mondrian Conformal + CL | NASA 零先验 ROC-AUC **`1.0000`**；Platt OOF ECE `0.0203 → 0.0041`；$\alpha=0.05$ 故障覆盖 **`97.94%`**；Top-100 召回 **`9/9` (100× Lift)** |
 | **Task 5 (全生命周期 RUL)** | 流式 MAT-v5 + 因果 Miner HI + 非线性 Wiener / GPR LODO | 5 器件 1,106 周期；非线性 Wiener LODO MAE **`30.8c`**（降 **`18.6%`**，80% 寿命 **`13.4c`**）；GPR PICP90 **`68.8%`**；预警提前 **`69–318c`** |
+
+## 配套全栈采集与可视化平台
+
+英文功率 MOSFET 手册参数采集、SQLite 幂等入库、FastAPI 后端接口与 React/ECharts 曲线校验平台见独立仓库：[power-device-param-platform](https://github.com/longgragon826-cloud/power-device-param-platform)。
