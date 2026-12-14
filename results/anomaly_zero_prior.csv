@@ -1,0 +1,11 @@
+﻿cohort,detector,n_healthy_total,n_aged_test,roc_auc_mean,roc_auc_std,pr_auc_mean,pr_auc_std,recall_at_fpr5_mean,recall_at_fpr5_std,pooled_roc_auc,pooled_pr_auc,pooled_recall_at_fpr5
+all_40_new_5fold,Robust_Mahalanobis_MinCovDet,40,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+all_40_new_5fold,PCA_T2_SPE,40,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+all_40_new_5fold,OneClassSVM_RBF,40,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+all_40_new_5fold,LOF_Novelty,40,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+all_40_new_5fold,IsolationForest,40,5,0.9800000000000001,0.029154759474226483,0.9686666666666668,0.0477772609791171,0.8400000000000001,0.233238075793812,0.99,0.9428571428571428,1.0
+same_family_mosfet_5fold,Robust_Mahalanobis_MinCovDet,20,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+same_family_mosfet_5fold,PCA_T2_SPE,20,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+same_family_mosfet_5fold,OneClassSVM_RBF,20,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+same_family_mosfet_5fold,IsolationForest,20,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0
+same_family_mosfet_5fold,LOF_Novelty,20,5,1.0,0.0,1.0,0.0,1.0,0.0,1.0,1.0,1.0

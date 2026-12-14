@@ -37,9 +37,12 @@
 - **老化日志核对**（`Device Aging log.xls`）：
   - 包含 `Device 2`（32×12）、`Device 3`（28×14）、`Device 4`（29×6）、`Device 5`（18×6）4 个工作表，记录了热过应力老化过程中真实的失效现象（电流卡滞、温升迟钝、器件闩锁 latchup 及彻底无法取流）。
 
-### 1.3 辅助数据核对（NPC 逆变器特征表）
+### 1.3 任务三数据：三电平 NPC 逆变器跨负载特征表
 
-- 归档于 `data/npc_inverter/final_dataset.csv`，实测 `288 × 12`（与文档所述 `255` 条差 `33` 条，含 `9` 条完全重复记录、无缺失），保留用于后续谐波/频谱扩展研究。
+- 路径：`data/npc_inverter/final_dataset.csv`（由 [load_npc.py](file:///D:/AI_Workspace/projects/power-fault-diagnosis/src/data/load_npc.py) 审计清洗）：
+  - 原始形状 `288 × 12`（与公开文档标注 `255` 条差 `33` 条），无缺失值，包含 **`9` 条完全重复的正常记录（`FaultType = 0`）**；去重后保留 **`279` 行**防泄露。
+  - 涵盖 **`13` 档负载**（`Load_pct ∈ {10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100, 110}%`）、**`8` 类故障码**（`0:37, 2:39, 3:37, 4:39, 5:31, 6:24, 7:39, 8:33`）与 **4 级严重度**（`0:37, 1:86, 2:80, 3:76`）。
+  - **结构约束核验**：全部 `37` 条 `FaultType = 0` 样本严格对应 `Severity = 0`，全部 `242` 条故障样本严格对应 `Severity ∈ {1, 2, 3}`；另核查发现在极端重载区（`90%–110%`, `n=49`）中 `FaultType = 6` 样本数为 `0`，故外推评测统一按测试集实际存在类别计算 Macro-F1。
 
 ---
 
@@ -67,6 +70,25 @@
    - **阻断漏电（`LeakageIV.csv`）**：鉴于 IGBT 扫压至 `600 V` 而 MOSFET 扫压上限为 `110–115 V`，为避免跨量程外推导致 NaN 或虚假插值，统一提取全器件共同覆盖压区的 `I_leak_50V`、`I_leak_100V`、`R_off_100V`，以及各器件最高测试电压处的 `V_leak_max`、`I_leak_vmax`、`R_off_vmax`、高电压段对数斜率 `I_leak_slope` 和曲线残差 `curve_noise_leakage`。
 2. **分组统计检验**：
    - 采用非参数双侧 **Mann-Whitney U 检验**（不依赖正态假设）与 **Cohen's d 效应量**，分别在 **同型号严谨对照（新品 MOSFET n=20 vs 老化 MOSFET n=5）** 与 **全量对照（全部新品 n=40 vs 老化 n=5）** 两个口径下评估可分离性。
+
+### 2.3 任务三：NPC 逆变器跨负载物理对齐与层级有序严重度评估
+
+实现脚本：[load_npc.py](file:///D:/AI_Workspace/projects/power-fault-diagnosis/src/data/load_npc.py)、[train_npc.py](file:///D:/AI_Workspace/projects/power-fault-diagnosis/src/train_npc.py)
+
+1. **6 项负载无关物理特征（`physics_norm`）**：基于电功率、脉动率与谐波机理构造 `TorqueRipple_ratio`、`SpeedRipple_ratio`、`Current_per_Load`、`MechPower_proxy`、`Harmonic_Current`、`THD_per_Load`，与原始 10 特征合并为 16 维输入。
+2. **三组特征/域对齐消融 × 五类小样本模型**：对比 `raw`（10 维标准化）、`physics_norm`（16 维标准化）与 `physics_coral`（在 16 维基础上执行无监督 **CORAL 协方差对齐**，仅用目标负载无标签特征矩阵对齐源域均值与协方差，零目标标签泄露），横评 `ExtraTrees`、`XGBoost`、`CatBoost`、`SVC_RBF`、`MLP`。
+3. **两套跨负载验证协议**：① 按 `Load_pct` 分组的 **5 折 `GroupKFold`**（确保测试折均为未见过的新负载档位）；② **极端负载外推**（仅用中间负载 `25%–80%`、`n=182` 训练，分别外推测试极端轻载 `10%–20%`、`n=48` 与极端重载 `90%–110%`、`n=49`）。
+4. **层级有序严重度建模**：第一阶段利用物理约束门控（预测 `FaultType = 0` 直接输出 `Severity = 0`）；第二阶段针对故障样本（`Severity ∈ {1, 2, 3}`）在 5 折 `GroupKFold` 下对比三类策略——无序多分类（`ExtraTrees` / `XGBoost`）、**Frank-Hall 有序二分类分解**（拆分为 $P(y \ge 2)$ 与 $P(y \ge 3)$）、**连续回归 + 训练折内层 CV 寻优截断阈值**（`Ridge` / `GradientBoostingRegressor`），重点考核 **有序 MAE** 与 **二次加权 Kappa（QWK）**。
+
+### 2.4 任务四：零老化先验异常检测与产线不确定性量化
+
+实现脚本：[uncertainty_and_anomaly.py](file:///D:/AI_Workspace/projects/power-fault-diagnosis/src/uncertainty_and_anomaly.py)
+
+1. **NASA 零老化先验单类异常检测**：针对老化样本极稀缺（`n=5`）的真实工业痛点，严格剔除 Task 2 查明的 SMU 扫压/限流混杂特征（`I_D_max`、`V_leak_max`、`I_leak_vmax`、`I_leak_slope`、`R_off_vmax`），仅保留 **10 项纯物理本质特征**（并对跨量级漏电/电阻/残差噪声取 `log10`）。在新品 MOSFET 上做 5 折交叉验证（每折仅用 **16 个新品、0 个老化样本** 拟合健康基线，测试剩余 4 新品 + 5 老化 F520；另附 40 全新品基线对照），对比 **稳健马氏距离（MinCovDet，满秩子空间投影）**、**PCA 统计监控（$T^2 + \text{SPE}$）**、**One-Class SVM**、**Isolation Forest** 与 **LOF（`novelty=True`）**。
+2. **AI4I 概率校准 + Mondrian 保形分流 + Confident Learning 噪声审计**：沿用 Task 1 最优 `XGBoost (class_weight)` 与同一套 5 折划分，每折内部再按 75%/25% 分层切分 `proper_train` 与 `cal_set`（零泄露）：
+   - **概率校准**：对比 `Uncalibrated`、**Platt Scaling (Sigmoid)** 与 **Isotonic Regression** 的 ECE（10 桶）、Brier Score、LogLoss 与 PR-AUC；
+   - **Mondrian Split Conformal Prediction**：在校准集上按正常/故障两类分别计算非一致性分位数 $\hat{q}_0(\alpha), \hat{q}_1(\alpha)$，在 $\alpha \in \{0.02, 0.05, 0.10\}$ 下将产线样本分流为「自动放行 `{0}` / 自动拦截 `{1}` / 转人工复检 `{0,1}`」，量化覆盖率与人工复检率权衡；
+   - **Confident Learning 审计**：基于 5 折折外校准概率计算自置信度与类别阈值，检验自动检出 AI4I 已知 27 条矛盾记录（9 条 `MF=1` 无子故障位 + 18 条 `MF=0 & RNF=1`）的召回率与提升倍数。
 
 ---
 
@@ -167,6 +189,83 @@
 | `V_leak_max` [V] | 114.64 | 110.01 | 3.76e-5 | -13.510 | **测试量程差异**：老化批次扫压止于 110V，新品扫至 ~115V 雪崩前沿 |
 | `I_D_max` [A] | 3.00031e-4 | 3.00020e-4 | 7.36e-4 | -31.936 | **仪器限流差异**：SMU 限流设定差 `0.011 uA`，非器件退化 |
 
+### 3.6 任务三：NPC 逆变器跨负载诊断与层级有序严重度结果
+
+来源：[npc_cross_load_compare.csv](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/npc_cross_load_compare.csv)、[npc_severity_compare.csv](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/npc_severity_compare.csv)、[npc_cross_load.png](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/npc_cross_load.png)
+
+**1）5 折 `GroupKFold`（未见负载档位）五模型 × 三特征方案 OOF Macro-F1 对照**：
+
+| 模型 | `raw` (10维) | `physics_norm` (16维) | `physics_coral` (16维+CORAL) | 最优折间 Macro-F1 (mean±std) |
+|---|---:|---:|---:|---:|
+| **MLP** | 0.7735 | 0.8130 | **0.8186** (Acc **0.8280**) | **0.8141 ± 0.0400**（std 较无对齐降 48%） |
+| **SVC_RBF** | 0.6936 | 0.6746 | **0.7264** (Acc 0.7312) | 0.7209 ± 0.0220 |
+| **XGBoost** | 0.6742 | **0.7067** | 0.6523 | 0.6979 ± 0.0340 |
+| **CatBoost** | 0.6736 | **0.7052** | 0.6750 | 0.6970 ± 0.0205 |
+| **ExtraTrees** | 0.6699 | **0.6946** | 0.6602 | 0.6938 ± 0.0384 |
+
+- **特征与对齐发现**：① 物理无量纲特征 `physics_norm` 使树模型与 MLP 在未见负载上全线涨点（+2.5 ~ +4.0 pct）；② 无监督 `CORAL` 对连续平滑决策边界模型（`MLP` / `SVC_RBF`）增益显著，`MLP + physics_coral` 取得全场最高 **OOF Macro-F1 `0.8186`（Acc `0.8280`）** 且折间方差几乎减半（`0.0768 → 0.0400`），但稠密协方差旋转会破坏轴对齐树模型的分裂稀疏性，导致树模型在 `physics_coral` 下反降。
+- **极端负载外推（训练 `25%–80%`，n=182）**：
+  - **极端重载（`90%–110%`, n=49）**：`MLP (physics_coral)` 准确率最高（**`0.8367`**，Macro-F1 `0.7186`），`MLP (raw)` Macro-F1 最高（**`0.7476`**，Acc `0.8163`）；`SVC_RBF` 引入 `physics_norm` 后 Macro-F1 由 `0.5468` 大幅跃升至 **`0.6915`**（+14.47 pct）。
+  - **极端轻载（`10%–20%`, n=48, 全 8 类）**：最难外推场景，`XGBoost (raw)` 达最高 Macro-F1 **`0.6478`**（Acc `0.6667`）；`MLP` 引入 CORAL 后由 `0.4942` 回升至 `0.5516`（轻载低 `Load_pct` 分母放大噪声的原因见第四节）。
+
+**2）层级有序严重度分级（5 折 `GroupKFold`，Stage 1 使用最优 `MLP + physics_coral`）**：
+
+| 策略类别 | 方法 | 端到端 Acc | 端到端 Macro-F1 | **端到端有序 MAE ↓** | **端到端 QWK ↑** | 仅故障样本 MAE ↓ | 仅故障样本 QWK ↑ |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 无序多分类 | **unordered_extratrees** | **0.7563** | **0.7663** | **0.2688** | **0.8482** | **0.2727** | **0.7534** |
+| Frank-Hall 有序 | **frank_hall_extratrees** | 0.7348 | 0.7449 | 0.3226 | 0.8007 | 0.3306 | 0.6758 |
+| 连续回归+截断 | **regression_ridge** | 0.7097 | 0.7241 | 0.3262 | 0.8005 | 0.3264 | 0.7024 |
+| 连续回归+截断 | regression_gbr | 0.6057 | 0.6325 | 0.4659 | 0.7170 | 0.4876 | 0.5358 |
+| Frank-Hall 有序 | frank_hall_xgboost | 0.6022 | 0.6295 | 0.4695 | 0.7138 | 0.4835 | 0.5409 |
+| 无序多分类 | unordered_xgboost | 0.6272 | 0.6522 | 0.4659 | 0.6980 | 0.4793 | 0.5171 |
+
+- 结论：结合 `FaultType=0 → Severity=0` 物理门控后，`unordered_extratrees` 取得最高端到端 **QWK = `0.8482`** 与最低 **有序 MAE = `0.2688`**；纯线性 `regression_ridge` + 内层 CV 截断阈值即达到 **QWK = `0.8005`**（仅故障 QWK `0.7024` 超过 Frank-Hall 树模型），且 `frank_hall_xgboost` 在 QWK 上优于 `unordered_xgboost`（`0.7138 vs 0.6980`）。
+
+### 3.7 任务四：零老化先验异常检测与产线不确定性量化结果
+
+来源：[anomaly_zero_prior.csv](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/anomaly_zero_prior.csv)、[calibration_compare.csv](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/calibration_compare.csv)、[conformal_triage.csv](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/conformal_triage.csv)、[noisy_label_audit.csv](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/noisy_label_audit.csv)、[calibration_conformal.png](file:///D:/AI_Workspace/projects/power-fault-diagnosis/results/calibration_conformal.png)
+
+**1）NASA 功率器件零老化先验异常检测（10 项纯物理特征，0 老化样本训练）**：
+
+| 对照口径 | 检测算法 | 5 折 ROC-AUC | 5 折 PR-AUC | Recall@FPR≤5% | 汇总 OOF ROC-AUC |
+|---|---|---:|---:|---:|---:|
+| 同型号 MOSFET (16新品训) | **MinCovDet / PCA($T^2$+SPE) / OCSVM / IF / LOF** | **1.0000 ± 0.0000** | **1.0000** | **1.0000** | **1.0000** |
+| 全新品混合 (32新品训) | **MinCovDet / PCA($T^2$+SPE) / OCSVM / LOF** | **1.0000 ± 0.0000** | **1.0000** | **1.0000** | **1.0000** |
+| 全新品混合 (32新品训) | IsolationForest | 0.9800 ± 0.0292 | 0.9687 | 0.8400 | 0.9900 |
+
+- 结论：即使完全剔除 SMU 扫压/限流混杂特征且训练阶段不接触任何老化器件，仅依靠健康器件物理流形即可实现 **100% 老化检出（ROC-AUC = `1.0000`，Recall@FPR≤5% = `1.0000`）**；在混合 IGBT+MOSFET 多型号健康基线上，子空间/密度方法（`PCA T²+SPE` / `MinCovDet` / `OCSVM` / `LOF`）显著稳健于随机轴对齐孤立森林（`1.00 vs 0.84` Recall@FPR≤5%）。
+
+**2）AI4I 概率校准对比（5 折 `mean ± std`，XGBoost `class_weight`）**：
+
+| 校准方法 | 5 折 ECE ↓ | 汇总 OOF ECE ↓ | Brier Score ↓ | LogLoss ↓ | PR-AUC |
+|---|---:|---:|---:|---:|---:|
+| Uncalibrated | 0.0205 ± 0.0041 | 0.0203 | 0.0185 ± 0.0012 | 0.0675 ± 0.0049 | 0.7829 ± 0.0442 |
+| **Platt_Sigmoid** | **0.0073 ± 0.0015** | **0.0041** | **0.0133 ± 0.0012** | **0.0535 ± 0.0041** | **0.7829 ± 0.0442** |
+| Isotonic | 0.0075 ± 0.0022 | 0.0047 | 0.0136 ± 0.0015 | 0.0593 ± 0.0067 | 0.7492 ± 0.0472 |
+
+- 结论：因 `class_weight='balanced'` 抬高了正例预测概率，原始模型存在明显过估（OOF ECE = `0.0203`）；**Platt Scaling** 将 5 折平均 ECE 降低 **`64.3%`**（OOF ECE 由 `0.0203` 降至 **`0.0041`**），Brier Score 由 `0.0185` 降至 **`0.0133`**，且完全不损 PR-AUC（`0.7829`）；Isotonic 在稀缺正例区间易产生阶梯平局，导致 PR-AUC 下降至 `0.7492`。
+
+**3）Mondrian Split Conformal Prediction 产线分流（基于 Platt 校准概率，5 折均值）**：
+
+| 目标错覆率 $\alpha$ | 目标覆盖率 | 整体覆盖率 | **故障类覆盖率** | 人工复检率 | 自动判定准确率 | 自动放行故障漏放率 ↓ |
+|---:|---:|---:|---:|---:|---:|---:|
+| **0.02** | 98.0% | 98.10% | **99.41%** | 48.81% | **95.34%** | **0.59%** |
+| **0.05** | 95.0% | 94.86% | **97.94%** | 32.09% | 90.62% | **2.06%** |
+| **0.10** | 90.0% | 89.77% | **91.76%** | **2.65%** | 91.32% | 5.60% |
+
+- 结论：在 3.39% 极度不平衡条件下，类别条件 Mondrian 保形预测在全部三档 $\alpha$ 下均严格达成少数类故障覆盖率 $\ge 1 - \alpha$（如 $\alpha=0.05$ 时故障覆盖率 **`97.94%`**、自动放行漏放故障率仅 **`2.06%`**；$\alpha=0.10$ 时仅需 **`2.65%`** 人工复检即可保障 **`91.76%`** 故障覆盖）。
+
+**4）Confident Learning 噪声标签自动审计（基于 10,000 条 5 折 OOF 校准概率）**：
+
+| 审计截断范围 | 选中样本数 | 命中 `MF=1 且无子故障位` (共9条) | 召回率 | **提升倍数 (Lift)** | 命中 `MF=0 & RNF=1` (共18条) |
+|---|---:|---:|---:|---:|---:|
+| **Top-25 (0.25%)** | 25 | **7 / 9** | 77.8% | **311.1×** | 0 / 18 |
+| **Top-50 (0.50%)** | 50 | **8 / 9** | 88.9% | **177.8×** | 0 / 18 |
+| **Top-100 (1.00%)** | 100 | **9 / 9** | **100.0%** | **100.0×** | 0 / 18 |
+| **Confident Joint 自动标记** | 51 | **7 / 9** | 77.8% | **152.5×** | 0 / 18 |
+
+- 结论：仅复核全量数据中最可疑的 **Top 1%（100 条）** 即可 **100%（9/9，100× Lift）** 自动召回所有「传感正常却标为故障」的矛盾记录；同时，对 `MF=0 & RNF=1` 的 `0/18` 命中率从反面印证了 Confident Learning 捕获的是**特征—标签物理冲突**而非独立于传感特征的随机元数据标志。
+
 ---
 
 ## 四、局限与未达标项
@@ -176,14 +275,19 @@
 3. **任务二批次混杂与测试仪设置差异（关键工程局限）**：
    - `SMU Parameter Characterization` 仅有 `5` 个老化样本，且全部为 2008-12-18 采集的 `F520` MOSFET（而非 `IRG4BC30K` IGBT）；新品 `IRF520Npbf` 则是 2009-02-25 由不同操作者在不同 SMU 扫压上限（115V vs 110V）与限流（300.03uA vs 300.02uA）下测得。
    - 因此，`I_D_max`、`V_leak_max`、`I_leak_vmax`、`I_leak_slope` 虽呈现极大统计效应量（$|d|>6$），但主因是**测试工步/量程差异**而非纯退化物理效应；真正不受扫压上限影响、可作为在线健康阈值候选的信号是 **`V_GE_th` 漂移（$d=-2.23$）** 与 **`curve_noise_turnon`（$d=+23.13$）**。
-4. **后续扩展方向**：任务二尚未解包 `Thermal Overstress Aging` 下的 `.mat` 时序波形（栅压/结温/集电极电流），后续可与 `npc_inverter_dataset/final_dataset.csv`（THD、峭度、波峰因数）联合构建跨工况频谱/时序退化模型。
+4. **任务三轻载外推与小样本局限**：NPC 数据为 MATLAB/Simulink 仿真数据且仅 `279` 条（去重后），极端重载区缺失 `FaultType = 6`；此外 `Current_per_Load` 与 `THD_per_Load` 在极端轻载（`Load_pct = 10%`）下因分母过小产生数值放大，导致物理归一化特征在轻载外推时弱于原始特征（`0.6021 vs 0.6478`），工程部署应对低负载比特征引入带下界阻尼的分母（如 `Load_pct + c`）。
+5. **任务四保形分流非对称代价特性**：在 3.39% 低故障率下，对正常/故障采用对称 $\alpha = 0.05$ 会令 5% 正常样本（约占全量 4.8%）落入自动拦截区，拉低自动拦截精确率（`36.4%`）；产线落地可进一步升级为**非对称 Mondrian 保形控制**（例如 $\alpha_{\text{normal}} = 0.005, \alpha_{\text{fault}} = 0.05$）兼顾高拦截纯度与低漏报。
+6. **后续扩展方向**：任务二尚未解包 `Thermal Overstress Aging` 下的 `.mat` 时序波形（栅压/结温/集电极电流），后续可联合 1D-CNN/时频谱方法构建端到端寿命预测（RUL）模型。
 
 ---
 
 ## 五、简历可直接引用指标模板（已回填实测值）
 
-> **工业设备测试记录的分类建模与异常识别**  
-> 基于 10,000 条设备测试记录（14 字段，故障率 3.39%，5 类故障模式、多标签冲突），设计字段统一与异常类型标注规则，自建优先级裁决逻辑解决 **24** 条多标签冲突，注入 3% MCAR 缺失并对比 3 种补全策略（KNN 补全 PR-AUC **0.7850** 优于中位数 **0.7667**，保留全量样本）；构建 XGBoost / CatBoost / SVM / 朴素贝叶斯四模型对比流水线，采用分层 5 折交叉验证并将全部预处理置于 Pipeline 内以防数据泄露，最优模型 PR-AUC 由基线 **0.0339** 提升至 **0.8041±0.0395**（提升 **23.72 倍**），6 分类 Macro-F1 **0.6133±0.0245**（确定性 5 类 **0.7360±0.0293**）；经 SHAP 归因确认 **Torque [Nm]**、**Tool wear [min]**、**Rotational speed [rpm]** 为关键判别特征（5 折均 5/5 稳定），依 PR 曲线选定工作点阈值 **0.6225**（漏报代价 5 倍假设下 Precision **0.6675** / Recall **0.7699**）。
+> **工业设备测试记录的分类建模、概率校准与保形分流（任务一 + 任务四）**  
+> 基于 10,000 条设备测试记录（14 字段，故障率 3.39%，5 类故障模式、多标签冲突），设计字段统一与异常类型标注规则，自建优先级裁决逻辑解决 **24** 条多标签冲突，注入 3% MCAR 缺失并对比 3 种补全策略（KNN 补全 PR-AUC **0.7850** 优于中位数 **0.7667**）；构建 XGBoost / CatBoost / SVM / 朴素贝叶斯对比流水线，分层 5 折交叉验证防泄露，最优模型 PR-AUC 由基线 **0.0339** 提升至 **0.8041±0.0395**（**23.72×**），6 分类 Macro-F1 **0.6133±0.0245**（确定性 5 类 **0.7360±0.0293**），SHAP Top-5 特征 5 折均 5/5 稳定；进一步引入 **Platt 概率校准**将折外 ECE 由 `0.0203` 降至 **`0.0041`**（Brier `0.0185 → 0.0133`），结合 **Mondrian 保形预测**实现故障类覆盖率 **`97.94%`**（$\alpha=0.05$，自动放行漏放率仅 **`2.06%`**），并以 **Confident Learning** 仅复核 Top 1% 样本即 **100%（9/9，100× Lift）** 自动检出无子故障位矛盾记录。
 
-> **功率器件 V-I 曲线退化特征提取与可分性检验**  
-> 解析 NASA PCoE 公开的 45 个功率器件（20×IGBT IRG4BC30K + 20×MOSFET IRF520Npbf + 5×老化 F520）135 条 V-I 曲线（击穿 / 漏电 / 转移特性，各 200 采样点），按数据手册定义（$I_D=250\,\mu\text{A}$）插值提取阈值电压漂移、阻断态漏电流、击穿电压与平滑残差噪声等 15 项电学特征（0 NaN，0 越界）；以 Mann-Whitney U 检验与 Cohen's d 量化老化器件相对同型号新品基线的偏离，**14** 项特征达 $p<0.05$ 且 $|d|>0.8$，并在剔除 SMU 扫压/限流设置混杂因素后锁定 **阈值电压负偏（$p=0.0043, d=-2.23$）** 与 **导通曲线残差噪声（$p=3.76\times 10^{-5}, d=+23.13$）** 作为核心退化阈值依据。
+> **功率器件 V-I 曲线退化特征提取与零老化先验异常检测（任务二 + 任务四）**  
+> 解析 NASA PCoE 公开的 45 个功率器件（20×IGBT IRG4BC30K + 20×MOSFET IRF520Npbf + 5×老化 F520）135 条 V-I 曲线（各 200 采样点），按数据手册定义（$I_D=250\,\mu\text{A}$）插值提取 15 项电学特征（0 NaN，0 越界），通过 Mann-Whitney U 与 Cohen's d 剔除 SMU 扫压/限流混杂后锁定阈值电压负偏（$p=0.0043, d=-2.23$）与导通残差噪声（$p=3.76\times 10^{-5}, d=+23.13$）；针对老化样本稀缺痛点，仅用 10 项纯物理特征构建**零老化先验**单类检测（`MinCovDet` / `PCA T²+SPE` / `OCSVM` / `LOF`，0 老化样本参与训练），5 折交叉验证均达 **ROC-AUC `1.0000` / Recall@FPR≤5% `1.0000`**。
+
+> **三电平 NPC 逆变器跨负载故障诊断与层级有序严重度评估（任务三）**  
+> 清洗去重 NPC 逆变器跨工况数据集（288 → 279 条，13 档负载 `10%–110%`，8 类故障 × 4 级严重度），构造转矩脉动率、有效谐波电流等 **6 项负载无关物理特征**并结合**无监督 CORAL 协方差对齐**；在按负载分组的 5 折 `GroupKFold` 下，最优 `MLP + physics_coral` 将未见负载 OOF Macro-F1 由原始 `0.7735` 提升至 **`0.8186`**（Acc **`0.8280`**，折间标准差降 48%），极端重载（`90%–110%`）外推准确率达 **`0.8367`**；基于「健康态必为 0 级」物理约束构建层级严重度分级，对比无序分类、Frank-Hall 有序分解与连续回归截断，端到端二次加权 Kappa 达 **`0.8482`**（有序 MAE **`0.2688`**）。

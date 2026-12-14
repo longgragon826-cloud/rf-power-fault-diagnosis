@@ -1,58 +1,60 @@
 # 射频电源与功率器件故障诊断（Power Fault Diagnosis）
 
-基于 **AI4I 2020** 工业设备维护数据集与 **NASA PCoE** 功率器件加速老化数据集，构建从「多传感测试记录分类」到「功率器件 V-I 曲线退化特征提取」的端到端诊断流水线。
+基于 **AI4I 2020** 工业设备维护数据集、**NASA PCoE** 功率器件加速老化数据集与 **三电平 NPC 逆变器**跨负载特征数据集，构建覆盖「表格故障分类 → V-I 曲线物理退化 → 跨负载域对齐与有序严重度 → 零老化先验异常检测与产线保形分流」的四阶段端到端诊断流水线。
 
 ## 目录结构
 
 ```text
 power-fault-diagnosis/
 ├── README.md
-├── REPORT.md                     # 中文实验报告（数据清洗、方法、指标、局限）
+├── REPORT.md                         # 完整中文实验报告（Tasks 1-4 数据、方法、结果、局限与简历话术）
 ├── requirements.txt
-├── config.yaml                   # 全局路径与随机种子（seed=42）配置
-├── data/                         # 指向 D:\AI_Workspace\datasets 的目录联接
+├── config.yaml                       # 全局路径、超参数与随机种子（seed=42）配置
+├── data/                             # 指向 D:\AI_Workspace\datasets 的目录联接（已 .gitignore）
 ├── docs/
 │   └── 项目交接书_电源故障诊断.md
 ├── src/
 │   ├── data/
-│   │   ├── load_ai4i.py          # 清洗、故障码优先级裁决、3% MCAR 缺失注入
-│   │   └── load_igbt.py          # 45 器件 × 3 曲线（135 CSV）解析与 200 点校验
+│   │   ├── load_ai4i.py              # Task 1: 清洗、故障码优先级裁决、3% MCAR 缺失注入
+│   │   ├── load_igbt.py              # Task 2: 45 器件 × 3 曲线（135 CSV）解析与 200 点校验
+│   │   └── load_npc.py               # Task 3: NPC 逆变器去重（288→279）与 6 项物理无量纲特征
 │   ├── features/
-│   │   └── curve_features.py     # V_GE(th), V_BR, I_leak, R_off, curve_noise 等特征
-│   ├── train_tabular.py          # 任务一：5 模型 × 5 折 × 3 不平衡方案 + 缺失消融 + 阈值分析
-│   ├── explain.py                # SHAP TreeExplainer 汇总图与 5 折稳定性检验
-│   ├── analyze_degradation.py    # 任务二：Vth 校验 + Mann-Whitney U + Cohen's d
-│   └── report.py                 # 交付物完整性核验脚本
-└── results/                      # 实验输出（metrics.json, CSV, PNG）
+│   │   └── curve_features.py         # Task 2: V_GE(th), V_BR, I_leak, R_off, curve_noise 等 15 项特征
+│   ├── train_tabular.py              # Task 1: 5 模型 × 5 折 × 3 不平衡方案 + 缺失消融 + 阈值分析
+│   ├── explain.py                    # Task 1: SHAP TreeExplainer 汇总图与 5 折稳定性检验
+│   ├── analyze_degradation.py        # Task 2: Vth 校验 + Mann-Whitney U + Cohen's d
+│   ├── train_npc.py                  # Task 3: 跨负载 CORAL 对齐 + 极端负载外推 + 层级有序严重度
+│   ├── uncertainty_and_anomaly.py    # Task 4: NASA 零先验异常检测 + AI4I 校准/保形分流/噪声审计
+│   └── report.py                     # 全量 20 项交付物完整性核验脚本
+└── results/                          # 全部实验输出（metrics.json, 13 个 CSV, 7 张 PNG）
 ```
 
 ## 一键运行
 
-### 1. 环境准备
-
-使用 Python 3.11+ 安装依赖（或本地专用环境 `D:\AI_Workspace\envs\rf-diag`）：
-
-```bash
-pip install -r requirements.txt
-```
-
-> 数据集需按 [config.yaml](config.yaml) 中的路径放置公开的 **AI4I 2020** 与 **NASA PCoE IGBT/MOSFET** 数据集于 `data/` 下（仓库默认忽略 `data/` 大文件目录）。
-
-### 2. 运行流水线
-
-在项目根目录下运行（若使用本地专用环境，将 `python` 替换为 `D:\AI_Workspace\envs\rf-diag\Scripts\python.exe`）：
+在项目根目录下使用专用环境 `D:\AI_Workspace\envs\rf-diag` 依次运行：
 
 ```powershell
-# 任务一：表格数据故障分类 + 消融 + SHAP + 阈值分析
-python -m src.train_tabular --config config.yaml
+# Task 1: AI4I 表格数据故障分类 + 消融 + SHAP + 阈值分析
+D:\AI_Workspace\envs\rf-diag\Scripts\python.exe -m src.train_tabular --config config.yaml
 
-# 任务二：功率器件 V-I 曲线特征提取 + 统计检验 + 可视化
-python -m src.analyze_degradation --config config.yaml
+# Task 2: NASA 功率器件 V-I 曲线特征提取 + 统计分化检验
+D:\AI_Workspace\envs\rf-diag\Scripts\python.exe -m src.analyze_degradation --config config.yaml
 
-# 核验所有交付物与汇总指标
-python -m src.report --config config.yaml
+# Task 3: NPC 逆变器跨负载物理对齐 + 极端外推 + 层级有序严重度分级
+D:\AI_Workspace\envs\rf-diag\Scripts\python.exe -m src.train_npc --config config.yaml
+
+# Task 4: NASA 零老化先验异常检测 + AI4I 概率校准 / Mondrian 保形分流 / Confident Learning 审计
+D:\AI_Workspace\envs\rf-diag\Scripts\python.exe -m src.uncertainty_and_anomaly --config config.yaml
+
+# 核验全部 20 项交付物与汇总指标
+D:\AI_Workspace\envs\rf-diag\Scripts\python.exe -m src.report --config config.yaml
 ```
 
-## 实验报告与结果
+## 核心指标速览
 
-详细实验设计、消融对比、SHAP 可解释性分析与 V-I 曲线退化统计检验结果请见：[REPORT.md](REPORT.md)（全部图表与指标保存在 `results/` 目录）。
+| 任务模块 | 核心方法 | 关键实测指标（全部落盘 `results/metrics.json`） |
+|---|---|---|
+| **Task 1 (AI4I 分类)** | `XGBoost (class_weight / smote)` + 5 折防泄露 | Binary PR-AUC **`0.8041 ± 0.0395`**（`23.72×` 基线）；6 类 Macro-F1 **`0.6133 ± 0.0245`**；SHAP Top-5 5/5 稳定 |
+| **Task 2 (NASA 退化)** | 135 CSV × 200 点解析 + Mann-Whitney U & Cohen's d | 0 NaN、0 Vth 越界；同型号 MOSFET **`14`** 项特征显著（$p<0.05, |d|>0.8$），剔除混杂后锁定 Vth 与导通噪声 |
+| **Task 3 (NPC 跨负载)** | 6 项物理无量纲特征 + 无监督 CORAL + 层级严重度 | 5 折 `GroupKFold` OOF Macro-F1 **`0.8186`**（Acc **`0.8280`**）；端到端有序 QWK **`0.8482`** / MAE **`0.2688`** |
+| **Task 4 (异常与不确定性)** | 零老化先验 5 检测器 + Platt + Mondrian Conformal + CL | NASA 零先验 ROC-AUC **`1.0000`**；Platt OOF ECE `0.0203 → 0.0041`；$\alpha=0.05$ 故障覆盖 **`97.94%`**；Top-100 召回 **`9/9` (100× Lift)** |

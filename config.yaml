@@ -39,3 +39,15 @@ task2:
   vth_valid_range: [3.0, 6.5]
   p_value_threshold: 0.05
   cohens_d_threshold: 0.8
+
+task3:
+  mid_loads: [25, 30, 40, 50, 60, 70, 75, 80]
+  light_loads: [10, 20]
+  overload_loads: [90, 100, 110]
+  group_folds: 5
+
+task4:
+  conformal_alphas: [0.02, 0.05, 0.10]
+  calibration_fraction: 0.25
+  ece_bins: 10
+  anomaly_folds: 5
