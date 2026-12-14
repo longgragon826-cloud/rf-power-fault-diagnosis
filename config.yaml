@@ -51,3 +51,13 @@ task4:
   calibration_fraction: 0.25
   ece_bins: 10
   anomaly_folds: 5
+
+task5:
+  baseline_fraction: 0.10
+  ewma_alpha: 0.20
+  eval_life_fractions: [0.30, 0.50, 0.70, 0.80]
+  alpha_lambda_tol: 0.20
+  ci_level: 0.90
+  early_warning_threshold_ratio: 0.35
+  early_warning_consecutive: 3
+  gpr_mc_samples: 400

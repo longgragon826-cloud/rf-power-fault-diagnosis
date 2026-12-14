@@ -52,6 +52,12 @@ def main() -> None:
         "conformal_triage.csv",
         "noisy_label_audit.csv",
         "calibration_conformal.png",
+        # Task 5 (Full-Lifecycle HI & Online LODO RUL Prediction)
+        "aging_trajectories.csv",
+        "hi_feature_ranking.csv",
+        "rul_eval_compare.csv",
+        "hi_trajectories.png",
+        "rul_prediction_fan.png",
     ]
     missing = [fn for fn in expected_files if not (results_dir / fn).exists()]
     print("=== Deliverable Verification ===")
@@ -133,6 +139,23 @@ def main() -> None:
             f"[Task 4D] Confident Learning Audit (Top-100): "
             f"MF=1&no_mode={top100['hits_mf1_no_mode_9']}/9 ({top100['recall_mf1_no_mode_9']*100:.1f}%, {top100['lift_mf1_no_mode_9']:.1f}x lift)"
         )
+
+    if "task5" in m:
+        t5 = m["task5"]
+        best_r = t5["best_rul_method_overall"]
+        top_f = t5["top5_phm_features"][0]
+        leads = [r["lead_time_cycles"] for r in t5["early_warning_summary"]]
+        print(
+            f"[Task 5A] Devices={t5['n_devices']}, Cycles={t5['total_cycles']}, "
+            f"Top PHM Feature={top_f['feature']} (score={top_f['composite_phm_score']:.3f}, MK |Z|={top_f['mk_mean_abs_z']:.2f})"
+        )
+        print(
+            f"[Task 5B] Selected HI={t5['hi_meta']['selected_hi_method']} | "
+            f"Best LODO RUL={best_r['method']} MAE={best_r['mae_cycles']:.1f}c, "
+            f"RMSE={best_r['rmse_cycles']:.1f}c, RE={best_r['mean_rel_error_pct']:.1f}%, "
+            f"a-l(20%)={best_r['alpha_lambda_acc_20pct']*100:.1f}%, PICP90={best_r['picp_90']*100:.1f}%"
+        )
+        print(f"[Task 5C] Early Warning Lead Time (cycles): min={min(leads)}, median={sorted(leads)[len(leads)//2]}, max={max(leads)}")
 
     if missing:
         raise SystemExit(1)
